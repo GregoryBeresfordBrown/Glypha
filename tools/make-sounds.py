@@ -339,27 +339,25 @@ def lightning():
 
 
 def spawn():
-    """A sphinx taking shape: a deep drone that opens up and closes again."""
+    """A sphinx rising out of the stone: a low drone that climbs and opens as
+    the sphinx comes up, loudest just before it stands free.
+
+    It lasts the 1.6 seconds the sphinx takes. The voice is the old sound's,
+    a buzz of odd overtones. The shape is not: the old one began at full
+    loudness and faded while the sphinx grew, so the two did not belong
+    together. It is also kept light, because several rise one after another.
+    """
     time = clock(1.6)
-    noise = Noise(18)
     count = len(time)
-    # The old sound is a 56 Hz buzz of odd overtones.
     weights = [(1.0 if number % 2 else 0.25) / number for number in range(1, 200)]
+    climb = glide(time, 50.0, 75.0, 1.45)  # up a fifth
     drone = np.zeros(count)
     for cents in (0.0, 7.0, -5.0):
-        drone += harmonics(np.full(count, 56.0 * 2.0 ** (cents / 1200.0)), weights, top=12000.0)
+        drone += harmonics(climb * 2.0 ** (cents / 1200.0), weights, top=12000.0)
     drone = unit(drone)
-    # The depth: the bottom of the drone, pushed until it is thick.
-    depth = squash(unit(lowpass(drone, 450.0)), 2.5)
-    opening = through(time, [
-        (0.0, 300.0), (0.4, 380.0), (0.55, 600.0), (0.75, 720.0), (0.95, 520.0), (1.2, 400.0), (1.6, 300.0)])
-    voice = unit(moving(drone, opening, 2.5)) + 0.4 * unit(lowpass(drone, 1200.0))
-    loudness = through(time, [
-        (0.0, 0.0), (0.01, 1.0), (0.4, 0.93), (0.5, 0.78), (0.62, 0.62), (0.75, 0.58),
-        (1.0, 0.5), (1.25, 0.4), (1.4, 0.3), (1.6, 0.0)])
-    shimmer = moving(noise.white(count), glide(time, 2000.0, 7000.0, 0.8), 1.5)
-    shimmer = unit(shimmer) * through(time, [(0.0, 0.0), (0.7, 1.0), (1.2, 0.3), (1.6, 0.0)])
-    return squash(unit(voice) + 0.5 * depth, 2.0) * loudness + 0.1 * shimmer
+    opening = glide(time, 180.0, 480.0, 1.45)
+    voice = unit(moving(drone, opening, 2.0)) + 0.35 * unit(lowpass(drone, 300.0))
+    return voice * through(time, [(0.0, 0.0), (0.12, 0.2), (1.35, 1.0), (1.48, 0.85), (1.6, 0.0)])
 
 
 def splash():
@@ -473,7 +471,7 @@ SOUNDS = {
     "boom1": (boom1, 0.9),
     "boom2": (boom2, 0.92),
     "lightning": (lightning, 0.95),
-    "spawn": (spawn, 0.95),
+    "spawn": (spawn, 0.3),
     "splash": (splash, 0.9),
     "music": (music, 0.8),
 }
