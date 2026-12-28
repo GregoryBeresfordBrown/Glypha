@@ -19,6 +19,7 @@ enum {
     kFlap2Sound = 12,
     kScrape2Sound = 13,
     kSkidSound = 14,    // a loop: it is held, not played
+    kWallSound = 15,    // a loop as well
     
     kMaxSounds
 };
@@ -44,6 +45,7 @@ public:
         load(kSpawnSound, spawn_wav, spawn_wav_len);
         load(kSplashSound, splash_wav, splash_wav_len);
         load(kWalkSound, walk_wav, walk_wav_len);
+        load(kWallSound, wall_wav, wall_wav_len);
     }
     
     int preloadCount(int which) {

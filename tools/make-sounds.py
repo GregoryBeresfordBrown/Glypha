@@ -262,6 +262,23 @@ def skid():
     return seamless(grit * slip, int(seam * RATE))
 
 
+def wall():
+    """A slab of stone sliding over stone, as a loop: the game holds it while
+    the wall opens.
+
+    Noise only. The weight of the slab, the drag of stone on stone that
+    catches and gives about twenty times a second, and fine grit on top.
+    """
+    length, seam = 2.0, 0.15
+    time = clock(length + seam)
+    noise = Noise(23)
+    count = len(time)
+    weight = unit(band(noise.brown(count), 40.0, 300.0)) * noise.wobble(count, 6.0, 0.6, 1.0)
+    drag = unit(band(noise.pink(count), 300.0, 2500.0)) * (0.35 + 0.65 * noise.wobble(count, 22.0) ** 2)
+    grit = unit(band(noise.white(count), 2500.0, 7000.0)) * (0.2 + 0.8 * noise.wobble(count, 60.0) ** 2)
+    return seamless(0.45 * weight + drag + 0.3 * grit, int(seam * RATE))
+
+
 def bird():
     """The bird's cry: a rough, bright call that rises and falls."""
     time = clock(0.40)
@@ -495,6 +512,7 @@ SOUNDS = {
     "walk": (walk, 0.55),
     "screech": (screech, 0.38),
     "skid": (skid, 0.3),
+    "wall": (wall, 0.45),
     "bird": (bird, 0.9),
     "bonus": (bonus, 0.9),
     "boom1": (boom1, 0.9),
@@ -506,7 +524,7 @@ SOUNDS = {
 }
 
 FADE_OUT = 0.006  # seconds; a sound that stops dead clicks
-LOOPS = {"skid"}  # played round and round: their ends meet, so they are left alone
+LOOPS = {"skid", "wall"}  # played round and round: their ends meet, so they are left alone
 
 
 def finish(sound, peak):

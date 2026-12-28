@@ -308,6 +308,7 @@ set(RESOURCES
   resources/sounds/screech.wav
   resources/sounds/skid.wav
   resources/sounds/walk.wav
+  resources/sounds/wall.wav
 
   resources/fonts/font11.png
   resources/fonts/font11.fnt
