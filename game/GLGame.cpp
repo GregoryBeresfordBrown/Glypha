@@ -2833,6 +2833,26 @@ void GL::Game::showAbout()
     }
 }
 
+GL::Game::Screen GL::Game::screen() const
+{
+    if (aboutVisible) {
+        return ScreenAbout;
+    }
+    if (wallMode == kWallModeHelp) {
+        return ScreenHelp;
+    }
+    if (wallMode == kWallModeHighScores) {
+        return ScreenHighScores;
+    }
+    return ScreenNone;
+}
+
+void GL::Game::closeScreen()
+{
+    closeWall();
+    aboutVisible = false;
+}
+
 void GL::Game::drawAbout(Renderer *r) const
 {
     int x = (r->bounds().width() - aboutImg.width()) / 2;

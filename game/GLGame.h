@@ -120,6 +120,16 @@ public:
     void resetHighScores();
     void showAbout();
     void processHighScoreName(const char *name, int place);
+
+    // What is open over the temple while no game is running.
+    enum Screen {
+        ScreenNone = 0,
+        ScreenHelp = 1,
+        ScreenHighScores = 2,
+        ScreenAbout = 3,
+    };
+    Screen screen() const;
+    void closeScreen();
     
     void setShowFPS(bool show);
     bool showFPS() const;
