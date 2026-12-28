@@ -40,6 +40,8 @@ extern unsigned char walk_wav[];
 extern unsigned int walk_wav_len;
 extern unsigned char screech_wav[];
 extern unsigned int screech_wav_len;
+extern unsigned char skid_wav[];
+extern unsigned int skid_wav_len;
 extern unsigned char bird_wav[];
 extern unsigned int bird_wav_len;
 extern unsigned char lightning_wav[];

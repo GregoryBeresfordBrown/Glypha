@@ -306,6 +306,7 @@ set(RESOURCES
   resources/sounds/lightning.wav
   resources/sounds/scrape2.wav
   resources/sounds/screech.wav
+  resources/sounds/skid.wav
   resources/sounds/walk.wav
 
   resources/fonts/font11.png

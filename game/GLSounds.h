@@ -18,6 +18,7 @@ enum {
     kWalkSound = 11,
     kFlap2Sound = 12,
     kScrape2Sound = 13,
+    kSkidSound = 14,    // a loop: it is held, not played
     
     kMaxSounds
 };
@@ -39,6 +40,7 @@ public:
         load(kMusicSound, music_wav, music_wav_len);
         load(kScrape2Sound, scrape2_wav, scrape2_wav_len);
         load(kScreechSound, screech_wav, screech_wav_len);
+        load(kSkidSound, skid_wav, skid_wav_len);
         load(kSpawnSound, spawn_wav, spawn_wav_len);
         load(kSplashSound, splash_wav, splash_wav_len);
         load(kWalkSound, walk_wav, walk_wav_len);

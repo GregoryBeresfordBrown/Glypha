@@ -162,6 +162,15 @@ def add(mix, sound, at=0.0, loudness=1.0):
         mix[start:end] += loudness * sound[:end - start]
 
 
+def seamless(sound, overlap):
+    """A loop: the last `overlap` samples are folded into the first, so that
+    the end runs into the start. For noise, whose two ends are unrelated."""
+    rise = np.sin(0.5 * np.pi * np.arange(overlap) / overlap)
+    out = sound[:-overlap].copy()
+    out[:overlap] = out[:overlap] * rise + sound[-overlap:] * rise[::-1]
+    return out
+
+
 def squash(sound, drive):
     """Rounds the peaks off, the way a loud real sound saturates."""
     return np.tanh(drive * sound) / np.tanh(drive)
@@ -232,6 +241,25 @@ def screech():
     catches = np.cumsum(190.0 * (1.0 + 0.15 * noise.wobble(count, 60.0, -1.0, 1.0))) / RATE
     slip = 0.25 + 0.75 * np.exp(-4.0 * (catches % 1.0))
     return grit * slip * through(time, [(0.0, 0.0), (0.003, 1.0), (0.05, 0.8), (0.085, 0.0)])
+
+
+def skid():
+    """Claws dragged over stone, as a loop: the game keeps it going while the
+    bird skids and turns it down as the bird slows.
+
+    The screech's grit, catching and slipping about 190 times a second. Two
+    seconds of it, so that the ear finds no pattern in the repeat.
+    """
+    length, seam = 2.0, 0.1
+    time = clock(length + seam)
+    noise = Noise(13)
+    count = len(time)
+    grit = (unit(band(noise.white(count), 900.0, 1500.0))
+            + 0.6 * unit(band(noise.white(count), 3200.0, 4200.0))
+            + 0.25 * unit(highpass(noise.white(count), 6000.0)))
+    catches = np.cumsum(190.0 * (1.0 + 0.15 * noise.wobble(count, 60.0, -1.0, 1.0))) / RATE
+    slip = 0.25 + 0.75 * np.exp(-4.0 * (catches % 1.0))
+    return seamless(grit * slip, int(seam * RATE))
 
 
 def bird():
@@ -466,6 +494,7 @@ SOUNDS = {
     "scrape2": (egg, 0.45),
     "walk": (walk, 0.55),
     "screech": (screech, 0.38),
+    "skid": (skid, 0.3),
     "bird": (bird, 0.9),
     "bonus": (bonus, 0.9),
     "boom1": (boom1, 0.9),
@@ -477,6 +506,7 @@ SOUNDS = {
 }
 
 FADE_OUT = 0.006  # seconds; a sound that stops dead clicks
+LOOPS = {"skid"}  # played round and round: their ends meet, so they are left alone
 
 
 def finish(sound, peak):
@@ -501,7 +531,7 @@ def main():
     folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "resources", "sounds")
     os.makedirs(folder, exist_ok=True)
     for name, (make, peak) in SOUNDS.items():
-        sound = finish(make(), peak)
+        sound = unit(make()) * peak if name in LOOPS else finish(make(), peak)
         write(os.path.join(folder, name + ".wav"), sound)
         print(f"{name}: {len(sound) / RATE:.2f} s")
 
