@@ -202,6 +202,11 @@ private:
     Image playerIdleImg;
     void drawPlayer() const;
     void movePlayer();
+    float skidTarget = 0.0f;  // how hard the player's bird skids, 0 to 1
+    float skidHeard = 0.0f;   // how loud the skid is: up with the target at once, down in a tail
+    void playerSkids(int slip);
+    void soundSkid();
+    void silenceSkid();
     void handlePlayerIdle();
     void handlePlayerWalking();
     void handlePlayerFlying();

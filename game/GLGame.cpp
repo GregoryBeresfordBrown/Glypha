@@ -37,6 +37,9 @@
 #define kDontFlapVel				8
 #define kLoudEggSpeed				128	// an egg this fast knocks on stone at full loudness
 #define kEnemyFlapRest				8	// steps from one enemy flap that is heard to the next
+#define kFullSkid					208	// a bird slipping this fast over the stone skids at full loudness
+#define kRunSkid					96	// what running counts for: the claws scrape, softly
+#define kSkidTail					0.7f	// what is left of the skid's loudness a step after it ends
 
 #define kLightningDelay (1.0 / 25.0)
 
@@ -471,6 +474,9 @@ void GL::Game::newGame()
 void GL::Game::pauseResumeGame()
 {
     pausing = !pausing;
+    if (pausing) {
+        silenceSkid();
+    }
 }
 
 bool GL::Game::paused() const
@@ -481,6 +487,7 @@ bool GL::Game::paused() const
 void GL::Game::endGame()
 {
     playing = false;
+    silenceSkid();
     sounds.play(kMusicSound);
     checkHighScore();
     cursor.show();
@@ -740,6 +747,11 @@ void GL::Game::movePlayer()
             break;
 	}
     
+    if (thePlayer.mode != kWalking) {
+        skidTarget = 0.0f;
+    }
+    soundSkid();
+    
     checkPlayerWrapAround();
     
     thePlayer.wasH = thePlayer.h;
@@ -754,6 +766,36 @@ void GL::Game::handlePlayerIdle()
 		thePlayer.mode = kWalking;
     }
 	setAndCheckPlayerDest();
+}
+
+// The skid is one sound that goes on, as loud as the bird slips. The game
+// used to start a short screech at every step of a skid, up to 30 a second,
+// and they piled up unevenly.
+void GL::Game::playerSkids(int slip)
+{
+    skidTarget = std::min(1.0f, static_cast<float>(slip) / kFullSkid);
+}
+
+// Called at every step. When a skid ends, its sound dies away over a few
+// steps instead of stopping dead.
+void GL::Game::soundSkid()
+{
+    const bool was = skidHeard > 0.0f;
+    skidHeard = std::max(skidTarget, skidHeard * kSkidTail);
+    if (skidHeard < 0.02f) {
+        skidHeard = 0.0f;
+    }
+    if (was || skidHeard > 0.0f) {
+        sounds.hold(kSkidSound, skidHeard);
+    }
+}
+
+// For when the steps stop: a pause, or the end of the game.
+void GL::Game::silenceSkid()
+{
+    skidTarget = 0.0f;
+    skidHeard = 0.0f;
+    sounds.hold(kSkidSound, 0.0f);
 }
 
 void GL::Game::handlePlayerWalking()
@@ -774,31 +816,29 @@ void GL::Game::handlePlayerWalking()
 					desiredHVel = -128;
 			}
 			
+			// How far the bird is from the speed its legs ask for. Setting
+			// off and turning round make it skid; running only scrapes.
+			playerSkids(std::max(std::abs(desiredHVel - thePlayer.hVel), kRunSkid));
 			if (thePlayer.hVel < desiredHVel) {
 				thePlayer.hVel += 80;
 				if (thePlayer.hVel > desiredHVel) {
 					thePlayer.hVel = desiredHVel;
                     sounds.play(kWalkSound);
-				} else {
-                    sounds.play(kScreechSound);
-                }
+				}
 			} else {
 				thePlayer.hVel -= 80;
 				if (thePlayer.hVel < desiredHVel) {
 					thePlayer.hVel = desiredHVel;
                     sounds.play(kWalkSound);
-				} else {
-                    sounds.play(kScreechSound);
-                }
+				}
 			}
 		}
 	} else {
 		thePlayer.hVel -= thePlayer.hVel / 4;
 		if ((thePlayer.hVel < 4) && (thePlayer.hVel > -4)) {
 			thePlayer.hVel = 0;
-		} else {
-            sounds.play(kScreechSound);
-        }
+		}
+		playerSkids(std::abs(thePlayer.hVel));	// sliding to a stop: quieter as it slows
 	}
 	
 	if (thePlayer.vVel > kMaxVVelocity) {
