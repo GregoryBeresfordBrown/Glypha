@@ -117,6 +117,19 @@ def fading(time, life, attack=0.002):
     return np.minimum(time / attack, 1.0) * np.exp(-time / life)
 
 
+def swell(time, rise, fall):
+    """Comes up smoothly in `rise` seconds and dies away as smoothly in `fall`."""
+    up = 0.5 - 0.5 * np.cos(np.pi * np.minimum(time / rise, 1.0))
+    down = 0.5 + 0.5 * np.cos(np.pi * np.clip((time - rise) / fall, 0.0, 1.0))
+    return up * down
+
+
+def bursts(noise, count, chance, life):
+    """Sudden little peaks that die away: how often per sample, and how fast."""
+    hits = np.where(noise.random.uniform(0.0, 1.0, count) < chance, noise.random.uniform(0.3, 1.0, count), 0.0)
+    return signal.lfilter([1.0], [1.0, -np.exp(-1.0 / (life * RATE))], hits)
+
+
 def tone(frequency):
     """A sine wave that follows a frequency given for every sample."""
     return np.sin(2.0 * np.pi * np.cumsum(frequency) / RATE)
@@ -157,30 +170,33 @@ def squash(sound, drive):
 # The sounds.
 
 def flap(seed, pitch):
-    """One beat of a big wing: a push of air, feathers, and a soft thump."""
-    time = clock(0.17)
+    """One beat of a big wing: air pushed aside, and a rustle of feathers.
+
+    It is all moving air. Nothing in it is struck, so nothing rings.
+    """
+    time = clock(0.16)
     noise = Noise(seed)
     count = len(time)
-    air = moving(noise.pink(count), glide(time, 1300.0 * pitch, 500.0 * pitch, 0.10), 1.3)
-    air = unit(air * fading(time, 0.036, 0.008))
-    feathers = highpass(noise.white(count), 2500.0) * noise.wobble(count, 140.0, 0.3, 1.0)
-    feathers = unit(feathers * fading(time, 0.024, 0.004))
-    thump = tone(glide(time, 170.0 * pitch, 85.0 * pitch, 0.06)) * fading(time, 0.032, 0.005)
-    return air + 0.35 * feathers + 0.3 * thump
+    air = moving(noise.pink(count), glide(time, 1600.0 * pitch, 450.0 * pitch, 0.13), 0.7)
+    weight = band(noise.brown(count), 70.0, 350.0 * pitch)
+    feathers = band(noise.white(count), 3000.0, 8000.0) * noise.wobble(count, 90.0, 0.4, 1.0)
+    return (unit(air) + 0.5 * unit(weight) + 0.18 * unit(feathers)) * swell(time, 0.018, 0.13)
 
 
-def stone(seed, knock, scrape):
-    """Stone on stone: a knock, the grit that follows it, or both."""
-    time = clock(0.11)
+def stone(seed, crack, drag):
+    """Stone hit, dragged over, or both.
+
+    Stone is too heavy to ring, so this is noise only: a dull crack with
+    weight behind it, and grit.
+    """
+    time = clock(0.12)
     noise = Noise(seed)
     count = len(time)
-    body = struck(time, [
-        (255.0, 0.030, 0.9), (744.0, 0.022, 1.0), (1119.0, 0.018, 0.8), (1467.0, 0.014, 0.6),
-        (2310.0, 0.010, 0.4), (3480.0, 0.007, 0.3), (5150.0, 0.005, 0.2)])
-    crack = band(noise.white(count), 1500.0, 9000.0) * fading(time, 0.004, 0.0005)
-    grit = band(noise.white(count), 900.0, 5000.0) * noise.wobble(count, 400.0) ** 2
-    grit = grit * fading(time, 0.016 + 0.02 * scrape, 0.002)
-    return knock * (unit(body) + 0.6 * unit(crack)) + scrape * unit(grit)
+    snap = band(noise.pink(count), 300.0, 5000.0) * fading(time, 0.010, 0.0005)
+    weight = lowpass(noise.white(count), 240.0) * fading(time, 0.018, 0.001)
+    grit = band(noise.pink(count), 400.0, 4500.0) * (0.3 + 0.7 * noise.wobble(count, 250.0) ** 2)
+    grit = grit * through(time, [(0.0, 0.0), (0.004, 1.0), (0.04, 0.6), (0.12, 0.0)])
+    return crack * unit(snap) + 0.4 * unit(weight) + drag * unit(grit)
 
 
 def walk():
@@ -321,6 +337,8 @@ def spawn():
     for cents in (0.0, 7.0, -5.0):
         drone += harmonics(np.full(count, 56.0 * 2.0 ** (cents / 1200.0)), weights, top=12000.0)
     drone = unit(drone)
+    # The depth: the bottom of the drone, pushed until it is thick.
+    depth = squash(unit(lowpass(drone, 450.0)), 2.5)
     opening = through(time, [
         (0.0, 300.0), (0.4, 380.0), (0.55, 600.0), (0.75, 720.0), (0.95, 520.0), (1.2, 400.0), (1.6, 300.0)])
     voice = unit(moving(drone, opening, 2.5)) + 0.4 * unit(lowpass(drone, 1200.0))
@@ -329,36 +347,46 @@ def spawn():
         (1.0, 0.5), (1.25, 0.4), (1.4, 0.3), (1.6, 0.0)])
     shimmer = moving(noise.white(count), glide(time, 2000.0, 7000.0, 0.8), 1.5)
     shimmer = unit(shimmer) * through(time, [(0.0, 0.0), (0.7, 1.0), (1.2, 0.3), (1.6, 0.0)])
-    return squash(unit(voice), 1.5) * loudness + 0.12 * shimmer
+    return squash(unit(voice) + 0.5 * depth, 2.0) * loudness + 0.1 * shimmer
 
 
 def splash():
-    """Something heavy into the lava: the plunge, the spray, then it bubbles."""
-    time = clock(1.8)
+    """Something heavy into the lava: it goes under, sears, and the fire flares.
+
+    There is no water in it: no spray, and nothing that drips.
+    """
+    time = clock(1.9)
     noise = Noise(19)
     count = len(time)
-    plunge = tone(glide(time, 220.0, 110.0, 0.07)) * fading(time, 0.07)
-    plunge = 0.9 * plunge + 0.8 * unit(band(noise.pink(count), 120.0, 500.0)) * fading(time, 0.09)
-    spray = moving(noise.white(count), glide(time, 3000.0, 700.0, 0.25), 0.8)
-    spray = unit(spray * fading(time, 0.13, 0.005))
 
-    # The old sound swells a second time after about a second.
-    liveliness = [
-        (0.0, 0.4), (0.137, 0.5), (0.274, 0.7), (0.41, 0.25), (0.55, 0.23), (0.69, 0.16),
-        (0.82, 0.1), (0.96, 0.28), (1.1, 0.57), (1.23, 0.33), (1.37, 0.3), (1.5, 0.18), (1.8, 0.0)]
-    bubbles = np.zeros(count)
-    starts = np.concatenate([
-        noise.random.uniform(0.12, 0.6, 11), noise.random.uniform(0.9, 1.4, 10), noise.random.uniform(0.6, 1.6, 4)])
-    for at in starts:
-        length = noise.random.uniform(0.035, 0.075)
+    plunge = unit(lowpass(noise.brown(count), 300.0)) + 0.6 * tone(glide(time, 130.0, 55.0, 0.12))
+    plunge = plunge * fading(time, 0.11, 0.012)
+
+    # The sear: a hard hiss that spits, like water thrown on a hot plate.
+    sear = unit(highpass(noise.white(count), 2500.0)) * (0.35 + unit(bursts(noise, count, 0.003, 0.004)))
+    sear = sear * fading(time, 0.45, 0.008)
+
+    # The fire: a fluttering roar that flares up again a second in, as the
+    # old sound swells a second time.
+    flames = unit(band(noise.pink(count), 150.0, 1400.0)) * noise.wobble(count, 18.0, 0.15, 1.0) ** 1.5
+    flames = flames * through(time, [
+        (0.0, 0.0), (0.06, 1.0), (0.3, 0.75), (0.8, 0.35), (1.0, 0.45), (1.15, 0.6), (1.4, 0.3), (1.9, 0.0)])
+
+    # Thick bubbles: low and slow, each bursting with a soft pop.
+    glops = np.zeros(count)
+    for at in noise.random.uniform(0.25, 1.6, 6):
+        length = noise.random.uniform(0.06, 0.11)
         inside = clock(length)
-        start = noise.random.uniform(220.0, 800.0)
-        rise = glide(inside, start, start * noise.random.uniform(1.3, 1.8), length)
-        bloop = tone(rise) * np.sin(np.pi * inside / length) ** 0.5 * np.exp(-inside / (length / 2.0))
-        add(bubbles, bloop, at, float(through(at, liveliness)))
-    sizzle = highpass(noise.white(count), 3500.0) * noise.wobble(count, 300.0) ** 3
-    sizzle = unit(sizzle) * through(time, [(0.0, 0.0), (0.03, 0.5), (0.3, 0.35), (1.0, 0.2), (1.8, 0.0)])
-    return unit(plunge) + 0.9 * spray + 0.9 * unit(bubbles) + 0.35 * sizzle
+        start = noise.random.uniform(90.0, 190.0)
+        glop = tone(glide(inside, start, start * 1.25, length)) * swell(inside, length * 0.3, length * 0.7)
+        pop = band(noise.white(len(inside)), 300.0, 1500.0) * fading(inside, 0.01, 0.002)
+        add(glops, glop, at)
+        add(glops, 0.3 * unit(pop), at + length * 0.8)
+
+    embers = unit(band(bursts(noise, count, 0.0008, 0.0006), 1500.0, 7000.0))
+    embers = embers * through(time, [(0.0, 0.0), (0.1, 1.0), (1.2, 0.5), (1.9, 0.0)])
+
+    return squash(unit(plunge) + 0.75 * unit(sear) + 0.8 * unit(flames) + 0.4 * unit(glops) + 0.2 * embers, 1.5)
 
 
 def note(name):
@@ -418,12 +446,12 @@ def music():
 
 
 # Each sound, and how loud its loudest moment is (1 is full scale). The
-# enemies' flap and scrape are half as loud as the player's, as they were.
+# enemies' flap and scrape are quieter than the player's, as they were.
 SOUNDS = {
-    "flap": (lambda: flap(1, 1.0), 0.6),
-    "flap2": (lambda: flap(2, 0.84), 0.3),
-    "grate": (lambda: stone(3, 1.0, 0.4), 0.6),
-    "scrape2": (lambda: stone(4, 0.4, 1.0), 0.3),
+    "flap": (lambda: flap(1, 1.0), 0.5),
+    "flap2": (lambda: flap(2, 0.84), 0.25),
+    "grate": (lambda: stone(3, 1.0, 0.3), 0.7),
+    "scrape2": (lambda: stone(4, 0.3, 1.0), 0.4),
     "walk": (walk, 0.55),
     "screech": (screech, 0.38),
     "bird": (bird, 0.9),
@@ -431,7 +459,7 @@ SOUNDS = {
     "boom1": (boom1, 0.9),
     "boom2": (boom2, 0.92),
     "lightning": (lightning, 0.95),
-    "spawn": (spawn, 0.9),
+    "spawn": (spawn, 0.95),
     "splash": (splash, 0.9),
     "music": (music, 0.8),
 }
