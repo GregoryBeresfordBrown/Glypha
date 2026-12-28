@@ -41,7 +41,7 @@ double GL::Utils::now() const
     (void)QueryPerformanceCounter(&t);
     return (double)t.QuadPart / (double)freq.QuadPart;
 #elif __APPLE__
-    return mach_absolute_time() * mach_convert;
+    return static_cast<double>(mach_absolute_time()) * mach_convert;
 #else
 	struct timespec t;
 	(void)clock_gettime(CLOCK_MONOTONIC, &t);
