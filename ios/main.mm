@@ -1,6 +1,7 @@
-// The iPhone and iPad front end: a full-screen Metal view, the left half of
-// the screen for a thumbstick and the right half for flapping, and the game's
-// few menu commands as buttons along the top.
+// The iPhone and iPad front end: a full-screen Metal view. Outside a game
+// there is a Play button and three round ones (scores, help, about). During
+// a game the left half of the screen is a thumbstick, the right half flaps,
+// and a pause button sits in the corner.
 
 #import <UIKit/UIKit.h>
 #import <MetalKit/MetalKit.h>
@@ -30,6 +31,61 @@ static void MakeRound(UIView *view, CGFloat diameter)
 {
     view.bounds = CGRectMake(0.0, 0.0, diameter, diameter);
     view.layer.cornerRadius = diameter / 2.0;
+}
+
+#pragma mark - Buttons
+
+static UIColor *Gold(void)
+{
+    return [UIColor colorWithRed:0.86 green:0.65 blue:0.22 alpha:1.0];
+}
+
+// The big button for the one thing to do next.
+static UIButton *MainButton(NSString *title, id target, SEL action)
+{
+    UIButtonConfiguration *configuration = [UIButtonConfiguration filledButtonConfiguration];
+    configuration.title = title;
+    configuration.baseBackgroundColor = Gold();
+    configuration.baseForegroundColor = UIColor.blackColor;
+    configuration.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    configuration.contentInsets = NSDirectionalEdgeInsetsMake(14.0, 48.0, 14.0, 48.0);
+    configuration.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *attributes) {
+        NSMutableDictionary<NSAttributedStringKey, id> *heavy = [attributes mutableCopy];
+        heavy[NSFontAttributeName] = [UIFont systemFontOfSize:22.0 weight:UIFontWeightHeavy];
+        return heavy;
+    };
+    UIButton *button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
+    [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+
+static const CGFloat kRoundButtonSize = 48.0;
+
+// Gold while what it opens is open.
+static void Choose(UIButton *button, BOOL chosen)
+{
+    UIButtonConfiguration *configuration = button.configuration;
+    configuration.baseBackgroundColor = chosen ? Gold() : [UIColor colorWithWhite:0.5 alpha:0.45];
+    configuration.baseForegroundColor = chosen ? UIColor.blackColor : UIColor.whiteColor;
+    button.configuration = configuration;
+}
+
+// A round button that shows only a symbol. VoiceOver reads its name out.
+static UIButton *RoundButton(UIImage *symbol, NSString *name, id target, SEL action)
+{
+    UIButtonConfiguration *configuration = [UIButtonConfiguration filledButtonConfiguration];
+    configuration.image = symbol;
+    configuration.preferredSymbolConfigurationForImage =
+        [UIImageSymbolConfiguration configurationWithPointSize:18.0 weight:UIImageSymbolWeightBold];
+    configuration.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    UIButton *button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
+    button.accessibilityLabel = name;
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [button.widthAnchor constraintEqualToConstant:kRoundButtonSize].active = YES;
+    [button.heightAnchor constraintEqualToConstant:kRoundButtonSize].active = YES;
+    [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+    Choose(button, NO);
+    return button;
 }
 
 #pragma mark - StickZone
@@ -236,11 +292,12 @@ static void HighScoreNameCallback(const char *name, int place, void *context)
 static const CFTimeInterval kFlapPhase = 0.04;
 static const int kMaxQueuedFlaps = 3;
 
-// The strip along the top that is kept for the menu's buttons.
-static const CGFloat kMenuHeight = 52.0;
+// The controls and the menu go under the game when that leaves a band this
+// high. If not, they lie over the game's lower edge.
+static const CGFloat kRoomBelowGame = 150.0;
 
-// The controls go under the game when that leaves a band this high.
-static const CGFloat kRoomForControls = 150.0;
+// How far the menu and the pause button stay from the screen's edge.
+static const CGFloat kEdgeMargin = 20.0;
 
 // The help text scrolls this many game pixels per arrow key press.
 static const CGFloat kHelpScrollStep = 3.0;
@@ -252,9 +309,13 @@ static const CGFloat kHelpScrollStep = 3.0;
 
     StickZone *_stick;
     FlapZone *_flap;
-    UIStackView *_menu;
-    UIButton *_newGame, *_help, *_scores, *_about, *_pause, *_endGame;
     BOOL _playing;
+
+    UIStackView *_menu;
+    UIButton *_scores, *_help, *_about;
+    UIButton *_pauseButton;
+    UIView *_pauseOverlay;
+    GL::Game::Screen _shownScreen;
 
     int _queuedFlaps;
     BOOL _flapKeyDown;
@@ -290,7 +351,8 @@ static const CGFloat kHelpScrollStep = 3.0;
 
     [self buildControls];
     [self buildMenu];
-    [self updateMenu];
+    [self buildPause];
+    [self updateInterface];
 }
 
 - (void)viewDidAppear:(BOOL)animated
@@ -305,18 +367,21 @@ static const CGFloat kHelpScrollStep = 3.0;
 #if TARGET_OS_SIMULATOR
 // The simulator can't be tapped from the command line, so a screen can be
 // asked for at launch, to take a screenshot of it:
-//   xcrun simctl launch <device> <bundle id> -show help|scores|about|game
+//   xcrun simctl launch <device> <bundle id> -show help|scores|about|game|paused
 - (void)showFromLaunchArguments
 {
     NSString *show = [NSUserDefaults.standardUserDefaults stringForKey:@"show"];
     if ([show isEqualToString:@"help"]) {
-        [self showHelp];
+        [self toggleHelp];
     } else if ([show isEqualToString:@"scores"]) {
-        [self showHighScores];
+        [self toggleHighScores];
     } else if ([show isEqualToString:@"about"]) {
-        [self showAbout];
+        [self toggleAbout];
     } else if ([show isEqualToString:@"game"]) {
         [self newGame];
+    } else if ([show isEqualToString:@"paused"]) {
+        [self newGame];
+        [self pauseResume];
     }
 }
 #endif
@@ -366,26 +431,32 @@ static const CGFloat kHelpScrollStep = 3.0;
     [self.view addSubview:_flap];
 }
 
-// The two zones share the screen below the menu, half each.
+// The two zones share the screen, half each. The rest is placed by how much
+// room the game leaves below itself.
 - (void)viewDidLayoutSubviews
 {
     [super viewDidLayoutSubviews];
-    const CGRect bounds = self.view.bounds;
-    const CGFloat top = self.view.safeAreaInsets.top + kMenuHeight;
-    const CGFloat half = bounds.size.width / 2.0;
-    const CGFloat height = bounds.size.height - top;
-    _stick.frame = CGRectMake(0.0, top, half, height);
-    _flap.frame = CGRectMake(half, top, bounds.size.width - half, height);
+    const CGSize size = self.view.bounds.size;
+    const CGFloat half = size.width / 2.0;
+    _stick.frame = CGRectMake(0.0, 0.0, half, size.height);
+    _flap.frame = CGRectMake(half, 0.0, size.width - half, size.height);
 
-    // The controls are drawn under the game when the screen is tall enough to
-    // leave room there. Otherwise they lie over its lower corners, under
-    // thumbs that hold the device by its sides.
-    const CGFloat gameHeight = MIN(bounds.size.height, bounds.size.width * GL_GAME_HEIGHT / GL_GAME_WIDTH);
-    const CGFloat below = (bounds.size.height - gameHeight) / 2.0;
-    const CGFloat restY = below >= kRoomForControls ? height - below / 2.0 : height * 0.8;
+    const CGFloat gameHeight = MIN(size.height, size.width * GL_GAME_HEIGHT / GL_GAME_WIDTH);
+    const CGFloat band = (size.height - gameHeight) / 2.0;
+    const BOOL roomy = band >= kRoomBelowGame;
+    const CGFloat belowGame = size.height - band / 2.0;
+
+    // Without room under the game the controls lie over its lower corners,
+    // under thumbs that hold the device by its sides.
     const CGFloat inset = MIN(half * 0.4, 130.0);
+    const CGFloat restY = roomy ? belowGame : size.height * 0.8;
     _stick.rest = CGPointMake(inset, restY);
     _flap.rest = CGPointMake(half - inset, restY);
+
+    const CGSize menu = [_menu systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
+    const CGFloat lowest = size.height - self.view.safeAreaInsets.bottom - kEdgeMargin - menu.height / 2.0;
+    _menu.bounds = CGRectMake(0.0, 0.0, menu.width, menu.height);
+    _menu.center = CGPointMake(half, roomy ? belowGame : lowest);
 }
 
 - (void)queueFlap
@@ -413,58 +484,89 @@ static const CGFloat kHelpScrollStep = 3.0;
     }
 }
 
-#pragma mark Menu
+#pragma mark Interface
 
-- (UIButton *)menuButton:(NSString *)title action:(SEL)action
-{
-    UIButtonConfiguration *configuration = [UIButtonConfiguration grayButtonConfiguration];
-    configuration.title = title;
-    configuration.baseForegroundColor = UIColor.whiteColor;
-    configuration.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    configuration.buttonSize = UIButtonConfigurationSizeSmall;
-    UIButton *button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
-    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
-    return button;
-}
-
+// Outside a game: Play, and the three things there are to look at.
 - (void)buildMenu
 {
-    _newGame = [self menuButton:@"New Game" action:@selector(newGame)];
-    _help = [self menuButton:@"Help" action:@selector(showHelp)];
-    _scores = [self menuButton:@"High Scores" action:@selector(showHighScores)];
-    _about = [self menuButton:@"About" action:@selector(showAbout)];
-    _pause = [self menuButton:@"Pause" action:@selector(pauseResume)];
-    _endGame = [self menuButton:@"End Game" action:@selector(endGame)];
+    // iOS 15 has no trophy.
+    UIImage *trophy = [UIImage systemImageNamed:@"trophy.fill"] ?: [UIImage systemImageNamed:@"rosette"];
+    _scores = RoundButton(trophy, @"High Scores", self, @selector(toggleHighScores));
+    _help = RoundButton([UIImage systemImageNamed:@"questionmark"], @"Help", self, @selector(toggleHelp));
+    _about = RoundButton([UIImage systemImageNamed:@"info"], @"About", self, @selector(toggleAbout));
 
-    _menu = [[UIStackView alloc] initWithArrangedSubviews:@[_newGame, _help, _scores, _about, _pause, _endGame]];
+    UIButton *play = MainButton(@"Play", self, @selector(newGame));
+    _menu = [[UIStackView alloc] initWithArrangedSubviews:@[play, _scores, _help, _about]];
     _menu.axis = UILayoutConstraintAxisHorizontal;
-    _menu.spacing = 10.0;
-    _menu.translatesAutoresizingMaskIntoConstraints = NO;
+    _menu.alignment = UIStackViewAlignmentCenter;
+    _menu.spacing = 14.0;
     [self.view addSubview:_menu];
-    [NSLayoutConstraint activateConstraints:@[
-        [_menu.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [_menu.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8.0],
-    ]];
 }
 
-// While a game runs only Pause and End Game make sense, as in the Mac menus.
-- (void)updateMenu
+// During a game: a pause button in the corner, and what it brings up.
+- (void)buildPause
 {
-    for (UIButton *button in @[_newGame, _help, _scores, _about]) {
-        button.hidden = _playing;
-    }
-    _pause.hidden = !_playing;
-    _endGame.hidden = !_playing;
-    // The controls are there during a game only. Without one, touches go to
+    _pauseButton = RoundButton([UIImage systemImageNamed:@"pause.fill"], @"Pause", self, @selector(pauseResume));
+    [self.view addSubview:_pauseButton];
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [_pauseButton.topAnchor constraintEqualToAnchor:safe.topAnchor constant:kEdgeMargin],
+        [_pauseButton.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-kEdgeMargin],
+    ]];
+
+    UILabel *paused = [[UILabel alloc] init];
+    paused.text = @"Paused";
+    paused.font = [UIFont systemFontOfSize:34.0 weight:UIFontWeightHeavy];
+    paused.textColor = UIColor.whiteColor;
+
+    UIButtonConfiguration *plain = [UIButtonConfiguration plainButtonConfiguration];
+    plain.title = @"End Game";
+    plain.baseForegroundColor = UIColor.whiteColor;
+    UIButton *end = [UIButton buttonWithConfiguration:plain primaryAction:nil];
+    [end addTarget:self action:@selector(endGame) forControlEvents:UIControlEventTouchUpInside];
+
+    UIButton *resume = MainButton(@"Resume", self, @selector(pauseResume));
+    UIStackView *choices = [[UIStackView alloc] initWithArrangedSubviews:@[paused, resume, end]];
+    choices.axis = UILayoutConstraintAxisVertical;
+    choices.alignment = UIStackViewAlignmentCenter;
+    choices.spacing = 18.0;
+    [choices setCustomSpacing:32.0 afterView:paused];
+    choices.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
+    UIVisualEffectView *overlay = [[UIVisualEffectView alloc] initWithEffect:blur];
+    overlay.frame = self.view.bounds;
+    overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [overlay.contentView addSubview:choices];
+    [NSLayoutConstraint activateConstraints:@[
+        [choices.centerXAnchor constraintEqualToAnchor:overlay.contentView.centerXAnchor],
+        [choices.centerYAnchor constraintEqualToAnchor:overlay.contentView.centerYAnchor],
+    ]];
+    [self.view addSubview:overlay];
+    _pauseOverlay = overlay;
+}
+
+// Shows what fits the moment: the menu, the game's controls, or the pause.
+- (void)updateInterface
+{
+    const BOOL paused = _playing && _game->paused();
+    _menu.hidden = _playing;
+    _pauseButton.hidden = !_playing || paused;
+    _pauseOverlay.hidden = !paused;
+
+    // The controls are there while a game runs. Without them, touches go to
     // the game itself: lightning, and scrolling the help.
-    _stick.hidden = !_playing;
-    _flap.hidden = !_playing;
-    if (!_playing) {
+    const BOOL controls = _playing && !paused;
+    _stick.hidden = !controls;
+    _flap.hidden = !controls;
+    if (!controls) {
         [_stick letGo];
     }
-    UIButtonConfiguration *configuration = _pause.configuration;
-    configuration.title = _game->paused() ? @"Resume" : @"Pause";
-    _pause.configuration = configuration;
+
+    _shownScreen = _game->screen();
+    Choose(_scores, _shownScreen == GL::Game::ScreenHighScores);
+    Choose(_help, _shownScreen == GL::Game::ScreenHelp);
+    Choose(_about, _shownScreen == GL::Game::ScreenAbout);
 }
 
 - (void)newGame
@@ -472,25 +574,40 @@ static const CGFloat kHelpScrollStep = 3.0;
     _game->newGame();
 }
 
-- (void)showHelp
+// A round button opens its screen, and closes it when it is the one open.
+- (void)toggle:(GL::Game::Screen)screen
 {
-    _game->showHelp();
+    if (_game->screen() == screen) {
+        _game->closeScreen();
+    } else if (screen == GL::Game::ScreenHighScores) {
+        _game->showHighScores();
+    } else if (screen == GL::Game::ScreenHelp) {
+        _game->showHelp();
+    } else {
+        _game->showAbout();
+    }
+    [self updateInterface];
 }
 
-- (void)showHighScores
+- (void)toggleHighScores
 {
-    _game->showHighScores();
+    [self toggle:GL::Game::ScreenHighScores];
 }
 
-- (void)showAbout
+- (void)toggleHelp
 {
-    _game->showAbout();
+    [self toggle:GL::Game::ScreenHelp];
+}
+
+- (void)toggleAbout
+{
+    [self toggle:GL::Game::ScreenAbout];
 }
 
 - (void)pauseResume
 {
     _game->pauseResumeGame();
-    [self updateMenu];
+    [self updateInterface];
 }
 
 - (void)endGame
@@ -503,7 +620,7 @@ static const CGFloat kHelpScrollStep = 3.0;
 - (void)gameEvent:(GL::Game::Event)event
 {
     _playing = (event == GL::Game::EventStarted);
-    [self updateMenu];
+    [self updateInterface];
 }
 
 - (void)askHighScoreName:(NSString *)name place:(int)place
@@ -549,6 +666,11 @@ static const CGFloat kHelpScrollStep = 3.0;
 - (void)drawInMTKView:(MTKView *)view
 {
     [self playQueuedFlaps];
+    // The game opens and closes screens by itself too: the scores after a
+    // name is entered, About at a tap.
+    if (_game->screen() != _shownScreen) {
+        [self updateInterface];
+    }
 
     const CGSize pixels = view.drawableSize;
     if (pixels.width <= 0.0 || pixels.height <= 0.0) {
@@ -614,6 +736,17 @@ static const CGFloat kHelpScrollStep = 3.0;
     BOOL handled = NO;
     for (UIPress *press in presses) {
         if (press.key == nil) {
+            continue;
+        }
+        // Escape pauses a game and Return starts one.
+        if (down && _playing && press.key.keyCode == UIKeyboardHIDUsageKeyboardEscape) {
+            [self pauseResume];
+            handled = YES;
+            continue;
+        }
+        if (down && !_playing && press.key.keyCode == UIKeyboardHIDUsageKeyboardReturnOrEnter) {
+            [self newGame];
+            handled = YES;
             continue;
         }
         GL::Game::Key key = GL::Game::KeyNone;
