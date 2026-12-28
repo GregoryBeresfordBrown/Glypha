@@ -264,6 +264,7 @@ foreach(rsrc ${RESOURCES})
   add_custom_command(OUTPUT ${output_path}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${output_dir}
     COMMAND $<TARGET_FILE:bin-convert> ${input_path} ${output_path}
+    DEPENDS ${input_path}
   )
 endforeach()
 
