@@ -170,17 +170,19 @@ def squash(sound, drive):
 # The sounds.
 
 def flap(seed, pitch):
-    """One beat of a big wing: air pushed aside, and a rustle of feathers.
+    """One beat of a wing: the air swept up and back down, and its hiss.
 
-    It is all moving air. Nothing in it is struck, so nothing rings.
+    It is all moving air. Nothing in it is struck, so nothing rings. The hiss
+    above 5 kHz is what makes it crisp: without it the flap sounds muffled.
     """
-    time = clock(0.16)
+    length = 0.16
+    time = clock(length)
     noise = Noise(seed)
     count = len(time)
-    air = moving(noise.pink(count), glide(time, 1600.0 * pitch, 450.0 * pitch, 0.13), 0.7)
-    weight = band(noise.brown(count), 70.0, 350.0 * pitch)
-    feathers = band(noise.white(count), 3000.0, 8000.0) * noise.wobble(count, 90.0, 0.4, 1.0)
-    return (unit(air) + 0.5 * unit(weight) + 0.18 * unit(feathers)) * swell(time, 0.018, 0.13)
+    centre = through(time, [(0.0, 500.0 * pitch), (0.35 * length, 2500.0 * pitch), (length, 800.0 * pitch)])
+    sweep = unit(moving(noise.pink(count), centre, 1.0) * swell(time, 0.3 * length, 0.7 * length))
+    hiss = unit(highpass(noise.pink(count), 5000.0 * pitch)) * swell(time, 0.3 * length, 0.6 * length)
+    return sweep + 0.5 * hiss
 
 
 def stone(seed, crack, drag):
@@ -448,8 +450,8 @@ def music():
 # Each sound, and how loud its loudest moment is (1 is full scale). The
 # enemies' flap and scrape are quieter than the player's, as they were.
 SOUNDS = {
-    "flap": (lambda: flap(1, 1.0), 0.5),
-    "flap2": (lambda: flap(2, 0.84), 0.25),
+    "flap": (lambda: flap(105, 1.0), 0.53),
+    "flap2": (lambda: flap(106, 0.84), 0.27),
     "grate": (lambda: stone(3, 1.0, 0.3), 0.7),
     "scrape2": (lambda: stone(4, 0.3, 1.0), 0.4),
     "walk": (walk, 0.55),
