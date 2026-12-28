@@ -1,17 +1,17 @@
 #import <Cocoa/Cocoa.h>
-#import <CoreVideo/CoreVideo.h>
+#import <MetalKit/MetalKit.h>
 #include "GLGame.h"
+#include "GLMetal.h"
 #include "GLRenderer.h"
 #include "GLResources.h"
 
-@interface GameView : NSOpenGLView
+// The game is drawn as large as the view allows, in its own shape.
+@interface GameView : MTKView
 {
-    CVDisplayLinkRef displayLink_;
     GL::Game *game_;
 }
 
 - (void)setGame:(GL::Game *)game;
-- (void)render;
 
 @end
 
@@ -115,9 +115,13 @@ static void highScoreNameCallback(const char *highName, int place, void *context
         [window_ setCollectionBehavior:[window_ collectionBehavior] |NSWindowCollectionBehaviorFullScreenPrimary];
         [window_ setTitle:appName];
         [window_ setDelegate:self];
+        [window_ setBackgroundColor:[NSColor blackColor]];
+        // Any size from the game's own up, always in the game's shape.
         [window_ setContentMinSize:size];
-        [window_ setContentMaxSize:size];
-        gameView_ = [[GameView alloc] initWithFrame:[[window_ contentView] frame]];
+        [window_ setContentAspectRatio:size];
+        [window_ setContentSize:[self largestFitOf:size]];
+        gameView_ = [[GameView alloc] initWithFrame:[[window_ contentView] bounds]];
+        [gameView_ setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
         [[window_ contentView] addSubview:gameView_];
         [self setupMenuBar:appName];
         game_ = new GL::Game(callback, highScoreNameCallback, self);
@@ -126,9 +130,12 @@ static void highScoreNameCallback(const char *highName, int place, void *context
     return self;
 }
 
-- (NSSize)window:(NSWindow * __unused)window willUseFullScreenContentSize:(NSSize __unused)proposedSize
+// The size a new window starts at: as large as the screen has room for.
+- (NSSize)largestFitOf:(NSSize)size
 {
-    return NSMakeSize(GL_GAME_WIDTH, GL_GAME_HEIGHT);
+    const NSSize room = [window_ contentRectForFrameRect:[[window_ screen] visibleFrame]].size;
+    const CGFloat scale = MAX(MIN(room.width / size.width, room.height / size.height), 1.0);
+    return NSMakeSize(floor(size.width * scale), floor(size.height * scale));
 }
 
 - (void)windowDidExitFullScreen:(NSNotification * __unused)notification
@@ -145,10 +152,11 @@ static void highScoreNameCallback(const char *highName, int place, void *context
 {
     // Center the window, then set the autosave name. If the frame already has been saved, it'll override the centering.
     [window_ center];
-    [window_ setFrameAutosaveName:@"MainWindow"];
+    [window_ setFrameAutosaveName:@"GameWindow"];
     
     // Show the window only after its frame has been adjusted.
     [window_ makeKeyAndOrderFront:nil];
+    [window_ makeFirstResponder:gameView_];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(__unused NSApplication *)sender
@@ -274,85 +282,51 @@ static void highScoreNameCallback(const char *highName, int place, void *context
 
 @end
 
-static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink __unused, const CVTimeStamp* now __unused, const CVTimeStamp* outputTime __unused, CVOptionFlags flagsIn __unused, CVOptionFlags* flagsOut __unused, void* displayLinkContext)
-{
-    [(GameView*)displayLinkContext render];
-    return kCVReturnSuccess;
-}
-
 @implementation GameView
 
 - (id)initWithFrame:(NSRect)frameRect
 {
-    NSOpenGLPixelFormatAttribute attr[] = {NSOpenGLPFAAccelerated, NSOpenGLPFADoubleBuffer, NSOpenGLPFADepthSize, 24, 0};
-    NSOpenGLPixelFormat *format = [[[NSOpenGLPixelFormat alloc] initWithAttributes:attr] autorelease];
-    return [super initWithFrame:frameRect pixelFormat:format];
-}
-
-- (void)dealloc
-{
-    CVDisplayLinkRelease(displayLink_);
-    [super dealloc];
+    self = [super initWithFrame:frameRect device:GL::Metal::device()];
+    if (self != nil) {
+        [self setColorPixelFormat:MTLPixelFormatBGRA8Unorm];
+        [self setClearColor:MTLClearColorMake(0.0, 0.0, 0.0, 1.0)];
+        [self setPreferredFramesPerSecond:60];
+    }
+    return self;
 }
 
 - (void)setGame:(GL::Game *)game
 {
     game_ = game;
+    game_->renderer()->resize(GL_GAME_WIDTH, GL_GAME_HEIGHT);
 }
 
-- (void)prepareOpenGL
+// Where the game is in the view, in the view's pixels, from the top left.
+- (CGRect)gameRect
 {
-    [super prepareOpenGL];
-
-    // Synchronize buffer swaps with vertical refresh rate
-    GLint swapInt = 1;
-    [[self openGLContext] setValues:&swapInt forParameter:NSOpenGLContextParameterSwapInterval]; 
-
-    // Create a display link capable of being used with all active displays
-    CVDisplayLinkCreateWithActiveCGDisplays(&displayLink_);
-    
-    // Set the renderer output callback function
-    CVDisplayLinkSetOutputCallback(displayLink_, &displayLinkCallback, self);
-    
-    // Set the display link for the current renderer
-    CGLContextObj cglContext = (CGLContextObj)[[self openGLContext] CGLContextObj];
-    CGLPixelFormatObj cglPixelFormat = (CGLPixelFormatObj)[[self pixelFormat] CGLPixelFormatObj];
-    CVDisplayLinkSetCurrentCGDisplayFromOpenGLContext(displayLink_, cglContext, cglPixelFormat);
-    
-    // Activate the display link
-    CVDisplayLinkStart(displayLink_);
+    return GL::Metal::fitRect([self drawableSize], GL_GAME_WIDTH, GL_GAME_HEIGHT);
 }
 
-- (void)reshape
-{
-    [super reshape];
-
-	NSRect bounds = [self bounds];
-    game_->renderer()->resize(static_cast<int>(bounds.size.width), static_cast<int>(bounds.size.height));
-	[[self openGLContext] update];
-}
-
-- (void)render
-{
-    if (game_) {
-        NSOpenGLContext *ctx = [self openGLContext];
-        [ctx makeCurrentContext];
-        CGLLockContext((CGLContextObj)[ctx CGLContextObj]);
-        game_->run();
-        [ctx flushBuffer];
-        CGLUnlockContext((CGLContextObj)[ctx CGLContextObj]);;
-    }
-}
-
+// MTKView calls this for every frame.
 - (void)drawRect:(__unused NSRect)rect
 {
-    [self render];
+    if (game_ && GL::Metal::beginFrame(self, [self gameRect])) {
+        game_->run();
+        GL::Metal::endFrame();
+    }
 }
 
 - (GL::Point)pointForEvent:(NSEvent *)event
 {
-    const NSPoint mouseLoc = [self convertPoint:[event locationInWindow] fromView:nil];
-    return GL::Point(static_cast<int>(mouseLoc.x), static_cast<int>(game_->renderer()->bounds().height() - mouseLoc.y));
+    const NSPoint inView = [self convertPoint:[event locationInWindow] fromView:nil];
+    const NSPoint pixel = [self convertPointToBacking:inView];  // from the bottom left
+    const CGRect game = [self gameRect];
+    const CGFloat scale = game.size.width / GL_GAME_WIDTH;
+    if (scale <= 0.0) {
+        return GL::Point(0, 0);
+    }
+    const CGFloat fromTop = [self drawableSize].height - pixel.y;
+    return GL::Point(static_cast<int>((pixel.x - game.origin.x) / scale), static_cast<int>((fromTop - game.origin.y) / scale));
 }
 
 - (void)mouseDown:(NSEvent *)event

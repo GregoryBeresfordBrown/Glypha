@@ -14,6 +14,10 @@ bool GL::Image::isLoaded() const
     return texture_ != 0;
 }
 
+// The three functions that talk to the graphics API. The Metal backend has
+// its own versions in GLRendererMetal.mm.
+#ifndef GLYPHA_METAL
+
 void GL::Image::loadTextureData_(const void *texData, bool hasAlpha)
 {
     loadTextureData_(texData, hasAlpha ? GL_BGRA_EXT : GL_BGR_EXT, hasAlpha);
@@ -73,6 +77,8 @@ void GL::Image::draw(const GL::Point *dest, size_t numDest, const GL::Point *src
     }
 	glDisable(GL_TEXTURE_2D);
 }
+
+#endif // GLYPHA_METAL
 
 void GL::Image::draw(const GL::Rect& destRect, const GL::Rect& srcRect) const
 {

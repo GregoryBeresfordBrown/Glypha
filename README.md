@@ -27,10 +27,6 @@ Ubuntu dependencies:
 1. Qt
 2. `sudo apt install libgl1-mesa-dev`
 
-### TODO
-
-* Use Metal on macOS? SpriteKit?
-
 ### Links
 
 - Originally developed by John Calhoun:  

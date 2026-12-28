@@ -66,6 +66,7 @@ elseif(WIN32)
     game/GLSoundsWin32.cpp
   )
 elseif(APPLE)
+  set(GLYPHA_METAL TRUE)
   set(APPICON ${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.icns)
   set_source_files_properties(${APPICON} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
   list(APPEND SOURCES
@@ -77,7 +78,18 @@ elseif(APPLE)
   )
 endif()
 
+if(GLYPHA_METAL)
+  # The Metal backend stands in for the OpenGL renderer.
+  list(REMOVE_ITEM SOURCES game/GLRenderer.cpp)
+  list(APPEND SOURCES game/GLMetal.h game/GLRendererMetal.mm)
+  set_source_files_properties(game/GLRendererMetal.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+endif()
+
 add_executable(${PROJECT_NAME} WIN32 MACOSX_BUNDLE ${SOURCES})
+
+if(GLYPHA_METAL)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE GLYPHA_METAL)
+endif()
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ${EXE_NAME})
 
@@ -138,11 +150,13 @@ if(NOT HAVE_IMAGE_LIBPNG EQUAL -1)
   target_include_directories(${PROJECT_NAME} PRIVATE ${PNG_INCLUDE_DIRS})
 endif()
 
-include(FindOpenGL)
-if(NOT OPENGL_FOUND)
-  message(FATAL_ERROR "OpenGL not found!")
+if(NOT GLYPHA_METAL)
+  include(FindOpenGL)
+  if(NOT OPENGL_FOUND)
+    message(FATAL_ERROR "OpenGL not found!")
+  endif()
+  target_link_libraries(${PROJECT_NAME} ${OPENGL_LIBRARIES})
 endif()
-target_link_libraries(${PROJECT_NAME} ${OPENGL_LIBRARIES})
 
 if(HAVE_QT)
 elseif(BEOS OR HAIKU)
@@ -167,7 +181,9 @@ elseif(APPLE)
   endif()
   target_link_libraries(${PROJECT_NAME}
     "-framework Cocoa"
-    "-framework CoreVideo"
+    "-framework Metal"
+    "-framework MetalKit"
+    "-framework QuartzCore"
     "-framework AVFoundation"
   )
 endif()

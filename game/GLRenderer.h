@@ -4,7 +4,12 @@
 #include "GLRect.h"
 #include "GLPoint.h"
 
-#ifdef __APPLE__
+#if defined(GLYPHA_METAL)
+// The Metal backend (GLRendererMetal.mm) needs no OpenGL headers. These two
+// types only keep GL::Image's declaration the same for every backend.
+typedef unsigned int GLuint;
+typedef unsigned int GLenum;
+#elif defined(__APPLE__)
 #include <OpenGL/gl.h>
 #elif defined(_WIN32)
 #include <windows.h>
@@ -34,7 +39,9 @@ public:
     
 private:
     Rect bounds_;
-    bool didPrepare_;
+#ifndef GLYPHA_METAL
+    bool didPrepare_;  // OpenGL only: the clear colour is set once
+#endif
     Point lineStart_;
 };
 
