@@ -27,6 +27,10 @@ Ubuntu dependencies:
 1. Qt
 2. `sudo apt install libgl1-mesa-dev`
 
+### Sounds
+
+The sounds in `resources/sounds` are new. `tools/make-sounds.py` builds each one from noise and sine waves, modelled on the 1995 sound it replaces. Those are kept in `resources/sounds/original`. Only the Mac, iPhone and iPad builds have been tried with the new sounds.
+
 ### Links
 
 - Originally developed by John Calhoun:  
