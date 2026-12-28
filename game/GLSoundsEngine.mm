@@ -91,7 +91,7 @@ AVAudioPCMBuffer *Decode(const unsigned char *bytes, unsigned length)
 class Engine {
 public:
     void load(int which, const unsigned char *bytes, unsigned length);
-    void play(int which);
+    void play(int which, float volume);
 
 private:
     void build(AVAudioFormat *format);
@@ -167,7 +167,7 @@ bool Engine::running()
     return true;
 }
 
-void Engine::play(int which)
+void Engine::play(int which, float volume)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     AVAudioPCMBuffer *sound = (which >= 0 && which < kMaxSounds) ? sounds_[which] : nil;
@@ -183,6 +183,7 @@ void Engine::play(int which)
         }
     }
     AVAudioPlayerNode *voice = voices_[pick];
+    voice.volume = volume;
     [voice scheduleBuffer:sound atTime:nil options:AVAudioPlayerNodeBufferInterrupts completionHandler:nil];
     if (!voice.isPlaying) {
         [voice play];
@@ -202,7 +203,7 @@ void GL::Sounds::load(int which, const unsigned char *buf, unsigned bufLen)
     static_cast<Engine *>(context)->load(which, buf, bufLen);
 }
 
-void GL::Sounds::play(int which)
+void GL::Sounds::play(int which, float volume)
 {
-    static_cast<Engine *>(context)->play(which);
+    static_cast<Engine *>(context)->play(which, volume);
 }

@@ -65,7 +65,8 @@ public:
     
     void initContext();
     void load(int which, const unsigned char *buf, unsigned bufLen);
-    void play(int which);
+    // volume runs from 0 to 1. A front end that cannot set it plays at full.
+    void play(int which, float volume = 1.0f);
     
 private:
     void *context;
