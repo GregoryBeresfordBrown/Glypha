@@ -1,5 +1,11 @@
 #include "GLImage.h"
+#include <TargetConditionals.h>
+#if TARGET_OS_OSX
 #include <ApplicationServices/ApplicationServices.h>
+#else
+#include <CoreGraphics/CoreGraphics.h>
+#include <ImageIO/ImageIO.h>
+#endif
 #include <vector>
 
 void GL::Image::load(const unsigned char *buf, size_t bufSize)

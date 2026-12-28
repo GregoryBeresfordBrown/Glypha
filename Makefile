@@ -20,6 +20,14 @@ mac:
 	cd build-mac && cmake -GXcode $(XCODE_COMPILERS) ..
 	cd build-mac && xcodebuild -project Glypha.xcodeproj -target Glypha -configuration Release build
 
+# iPhone and iPad. Sign with your own team:
+#   make ios BUNDLE_ID=com.example.glypha TEAM_ID=ABCDE12345
+.PHONY: ios
+ios:
+	mkdir -p build-ios
+	cd build-ios && cmake -GXcode -DCMAKE_SYSTEM_NAME=iOS $(XCODE_COMPILERS) $(if $(BUNDLE_ID),-DGLYPHA_BUNDLE_ID=$(BUNDLE_ID)) $(if $(TEAM_ID),-DGLYPHA_TEAM_ID=$(TEAM_ID)) ..
+	open build-ios/*.xcodeproj
+
 .PHONY: mac_dist
 mac_dist: clean game
 	codesign --entitlements mac/Glypha.entitlements -fs "Developer ID Application" "build/Glypha III.app"

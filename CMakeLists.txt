@@ -4,8 +4,10 @@ set(EXE_NAME "Glypha III")
 string(REPLACE " " "" EXE_NAME_NOSPACES "${EXE_NAME}")
 set(EXE_IDENTIFIER "com.kainjow.${EXE_NAME_NOSPACES}")
 
-if(APPLE)
-  # must be set before project()
+# must be set before project()
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "Minimum iOS deployment version")
+elseif(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS deployment version")
 endif()
 
@@ -65,6 +67,18 @@ elseif(WIN32)
     game/GLImage_Win32.cpp
     game/GLSoundsWin32.cpp
   )
+elseif(IOS)
+  # iPhone and iPad: drawn with Metal, there is no OpenGL to fall back on.
+  set(GLYPHA_METAL TRUE)
+  set(APP_ASSETS ${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets)
+  set_source_files_properties(${APP_ASSETS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+  list(APPEND SOURCES
+    ios/main.mm
+    game/GLCursor.cpp
+    game/GLImage_CoreImage.cpp
+    game/GLSoundsEngine.mm
+    ${APP_ASSETS}
+  )
 elseif(APPLE)
   set(GLYPHA_METAL TRUE)
   set(APPICON ${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.icns)
@@ -80,6 +94,9 @@ endif()
 
 if(APPLE)
   set_source_files_properties(game/GLSoundsEngine.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  if(IOS)
+    set_source_files_properties(ios/main.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  endif()
 endif()
 
 if(GLYPHA_METAL)
@@ -168,6 +185,30 @@ elseif(BEOS OR HAIKU)
   target_link_libraries(${PROJECT_NAME} ${BE})
 elseif(WIN32)
   target_link_libraries(${PROJECT_NAME} shlwapi windowscodecs winmm)
+elseif(IOS)
+  # Whoever builds it signs it: pass your own identifier and team, e.g.
+  #   cmake -GXcode -DCMAKE_SYSTEM_NAME=iOS -DGLYPHA_BUNDLE_ID=com.example.glypha -DGLYPHA_TEAM_ID=ABCDE12345 ..
+  set(GLYPHA_BUNDLE_ID "${EXE_IDENTIFIER}" CACHE STRING "Bundle identifier of the iOS app")
+  set(GLYPHA_TEAM_ID "" CACHE STRING "Apple developer team that signs the iOS app")
+  set_target_properties(${PROJECT_NAME} PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_LIST_DIR}/ios/Info.plist
+    MACOSX_BUNDLE_BUNDLE_NAME ${EXE_NAME}
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${GLYPHA_BUNDLE_ID}"
+    XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${GLYPHA_TEAM_ID}"
+    XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
+    XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+    XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
+  )
+  target_link_libraries(${PROJECT_NAME}
+    "-framework UIKit"
+    "-framework Metal"
+    "-framework MetalKit"
+    "-framework QuartzCore"
+    "-framework AVFoundation"
+    "-framework AudioToolbox"
+    "-framework CoreGraphics"
+    "-framework ImageIO"
+  )
 elseif(APPLE)
   set_target_properties(${PROJECT_NAME} PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_LIST_DIR}/mac/Info.plist
@@ -212,9 +253,29 @@ if(WIN32)
   target_compile_definitions(${PROJECT_NAME} PRIVATE "GL_GAME_NAME_W=L\"${EXE_NAME}\"")
 endif()
 
-add_executable(bin-convert bin-convert.c)
-
-add_dependencies(${PROJECT_NAME} bin-convert)
+# bin-convert turns each resource into a .cpp file while the game is built.
+if(CMAKE_CROSSCOMPILING)
+  # It has to run on this machine, so it can't be built for the target.
+  set(BIN_CONVERT ${CMAKE_CURRENT_BINARY_DIR}/bin-convert-host)
+  if(CMAKE_HOST_APPLE)
+    # The target is named outright: inside an Xcode build for iOS, clang
+    # would build it for iOS as well.
+    set(HOST_CC xcrun --sdk macosx clang --target=${CMAKE_HOST_SYSTEM_PROCESSOR}-apple-macos)
+  else()
+    set(HOST_CC cc)
+  endif()
+  execute_process(
+    COMMAND ${HOST_CC} -O2 -o ${BIN_CONVERT} ${CMAKE_CURRENT_LIST_DIR}/bin-convert.c
+    RESULT_VARIABLE BIN_CONVERT_RESULT
+  )
+  if(NOT BIN_CONVERT_RESULT EQUAL 0)
+    message(FATAL_ERROR "Can't build bin-convert for this machine")
+  endif()
+else()
+  add_executable(bin-convert bin-convert.c)
+  add_dependencies(${PROJECT_NAME} bin-convert)
+  set(BIN_CONVERT $<TARGET_FILE:bin-convert>)
+endif()
 
 set(RESOURCES
   resources/images/help.png
@@ -263,7 +324,7 @@ foreach(rsrc ${RESOURCES})
   )
   add_custom_command(OUTPUT ${output_path}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${output_dir}
-    COMMAND $<TARGET_FILE:bin-convert> ${input_path} ${output_path}
+    COMMAND ${BIN_CONVERT} ${input_path} ${output_path}
     DEPENDS ${input_path}
   )
 endforeach()

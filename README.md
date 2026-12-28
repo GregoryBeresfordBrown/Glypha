@@ -12,6 +12,11 @@ macOS (12 or later, with Xcode):
 
 1. `make mac`
 
+iPhone and iPad (iOS 15 or later), with your own bundle id and Apple team:
+
+1. `make ios BUNDLE_ID=com.example.glypha TEAM_ID=ABCDE12345`
+2. Run it on your device from the Xcode project that opens
+
 Windows:
 
 1. `mkdir build`
