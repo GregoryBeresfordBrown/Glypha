@@ -58,6 +58,7 @@
 #define kJackalFlapImpulse		72
 
 #define kUpdateFreq (1.0/30.0)
+#define kMaxFrameTime 0.25
 
 GL::Game::Game(Callback callback, HighScoreNameCallback highScoreCallback, void *context)
     : callback_(callback)
@@ -247,6 +248,11 @@ void GL::Game::run()
     double n0 = utils.now();
     double frameTime = n0 - lastTime;
     lastTime = n0;
+    // After a stall (an open menu, the app in the background) the game goes on
+    // from where it was. It doesn't play the missed time in one burst.
+    if (frameTime > kMaxFrameTime) {
+        frameTime = kMaxFrameTime;
+    }
     accumulator += frameTime;
     unsigned count = 0;
     while (accumulator >= kUpdateFreq) {
