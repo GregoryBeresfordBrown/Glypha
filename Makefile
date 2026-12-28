@@ -10,6 +10,16 @@ xcode:
 	cd build && cmake -GXcode ..
 	open build/*.xcodeproj
 
+# The compilers are named so that an Xcode with a space in its name works too.
+XCODE_COMPILERS = "-DCMAKE_C_COMPILER=$$(xcrun -f clang)" "-DCMAKE_CXX_COMPILER=$$(xcrun -f clang++)"
+
+# The Mac app, built by Xcode: build-mac/Release/Glypha III.app
+.PHONY: mac
+mac:
+	mkdir -p build-mac
+	cd build-mac && cmake -GXcode $(XCODE_COMPILERS) ..
+	cd build-mac && xcodebuild -project Glypha.xcodeproj -target Glypha -configuration Release build
+
 .PHONY: mac_dist
 mac_dist: clean game
 	codesign --entitlements mac/Glypha.entitlements -fs "Developer ID Application" "build/Glypha III.app"

@@ -6,11 +6,11 @@ This is a port of Glypha III from its Mac OS/QuickDraw version (1995) to modern 
 
 ### Build
 
-([CMake](https://cmake.org) 3.1+ is required)
+([CMake](https://cmake.org) 3.14+ is required)
 
-macOS:
+macOS (12 or later, with Xcode):
 
-1. `make game`
+1. `make mac`
 
 Windows:
 

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.1)
+cmake_minimum_required(VERSION 3.14)
 
 set(EXE_NAME "Glypha III")
 string(REPLACE " " "" EXE_NAME_NOSPACES "${EXE_NAME}")
@@ -6,7 +6,7 @@ set(EXE_IDENTIFIER "com.kainjow.${EXE_NAME_NOSPACES}")
 
 if(APPLE)
   # must be set before project()
-  set(CMAKE_OSX_DEPLOYMENT_TARGET "10.12" CACHE STRING "Minimum macOS deployment version")
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS deployment version")
 endif()
 
 project(Glypha)
