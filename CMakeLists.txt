@@ -73,9 +73,13 @@ elseif(APPLE)
     mac/main.mm
     game/GLCursorCocoa.mm
     game/GLImage_CoreImage.cpp
-    game/GLSoundsCocoa.mm
+    game/GLSoundsEngine.mm
     ${APPICON}
   )
+endif()
+
+if(APPLE)
+  set_source_files_properties(game/GLSoundsEngine.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 endif()
 
 if(GLYPHA_METAL)
@@ -185,6 +189,7 @@ elseif(APPLE)
     "-framework MetalKit"
     "-framework QuartzCore"
     "-framework AVFoundation"
+    "-framework AudioToolbox"
   )
 endif()
 
