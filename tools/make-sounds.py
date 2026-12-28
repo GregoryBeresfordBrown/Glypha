@@ -201,6 +201,16 @@ def stone(seed, crack, drag):
     return crack * unit(snap) + 0.4 * unit(weight) + drag * unit(grit)
 
 
+def egg():
+    """An egg knocking on stone: small, dull and soft. Noise only, so nothing rings."""
+    time = clock(0.06)
+    noise = Noise(21)
+    count = len(time)
+    knock = band(noise.pink(count), 300.0, 2200.0) * fading(time, 0.009, 0.0015)
+    shell = band(noise.white(count), 2500.0, 9000.0) * fading(time, 0.003, 0.0005)
+    return unit(knock) + 0.25 * unit(shell)
+
+
 def walk():
     """A talon set down on stone."""
     time = clock(0.07)
@@ -448,12 +458,14 @@ def music():
 
 
 # Each sound, and how loud its loudest moment is (1 is full scale). The
-# enemies' flap and scrape are quieter than the player's, as they were.
+# enemies' flap is quieter than the player's, as it was. scrape2 was the
+# enemies' scrape on stone; it is now the knock of a falling egg, which the
+# game plays softer the slower the egg hits.
 SOUNDS = {
     "flap": (lambda: flap(105, 1.0), 0.53),
     "flap2": (lambda: flap(106, 0.84), 0.27),
     "grate": (lambda: stone(3, 1.0, 0.3), 0.7),
-    "scrape2": (lambda: stone(4, 0.3, 1.0), 0.4),
+    "scrape2": (egg, 0.45),
     "walk": (walk, 0.55),
     "screech": (screech, 0.38),
     "bird": (bird, 0.9),

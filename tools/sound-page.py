@@ -23,7 +23,7 @@ os.makedirs(OUT + "old", exist_ok=True)
 os.makedirs(OUT + "new", exist_ok=True)
 
 ROWS = [("flap", "Your flap"), ("flap2", "Enemy flap"), ("walk", "Step"), ("screech", "Skid"),
-        ("grate", "You hit stone"), ("scrape2", "Enemy hits stone"), ("bird", "Bird cry"), ("bonus", "Egg caught"),
+        ("grate", "You hit stone"), ("scrape2", "Egg bounce"), ("bird", "Bird cry"), ("bonus", "Egg caught"),
         ("boom2", "Kill"), ("boom1", "Bones land"), ("spawn", "Enemy appears"), ("splash", "Lava"),
         ("lightning", "Lightning"), ("music", "Game over")]
 for name, _ in ROWS:
