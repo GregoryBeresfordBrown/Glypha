@@ -36,6 +36,7 @@
 #define kInitNumLives				5
 #define kDontFlapVel				8
 #define kLoudEggSpeed				128	// an egg this fast knocks on stone at full loudness
+#define kEnemyFlapRest				8	// steps from one enemy flap that is heard to the next
 
 #define kLightningDelay (1.0 / 25.0)
 
@@ -1582,8 +1583,15 @@ void GL::Game::moveEnemies()
         theEnemies[i].wasV = theEnemies[i].v;
     }
 
-    if (doEnemyFlapSound) {
+    // A climbing enemy flaps every other step, 15 times a second, and one
+    // held under the roof never stops. Heard in full that is one long hiss,
+    // so the ear gets a steady wing beat of it: under four flaps a second.
+    if (enemyFlapRest > 0) {
+        enemyFlapRest--;
+    }
+    if (doEnemyFlapSound && enemyFlapRest == 0) {
         sounds.play(kFlap2Sound);
+        enemyFlapRest = kEnemyFlapRest;
     }
     if (eggKnock > 0.0f) {
         sounds.play(kScrape2Sound, eggKnock);

@@ -265,6 +265,7 @@ private:
     Rect enemyInitRects[5];
     Rect eggSrcRect;
     bool doEnemyFlapSound;
+    int enemyFlapRest = 0;  // steps to go before an enemy's flap is heard again
     float eggKnock;  // how hard an egg hit stone in this step: 0 not at all, 1 hard
     Image enemyFly;
     Image enemyWalk;
