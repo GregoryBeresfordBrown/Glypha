@@ -207,6 +207,8 @@ private:
     void playerSkids(int slip);
     void soundSkid();
     void silenceSkid();
+    float wallHeard = 0.0f;   // how loud the wall grinds as it opens, 0 to 1
+    void soundWall();
     void handlePlayerIdle();
     void handlePlayerWalking();
     void handlePlayerFlying();

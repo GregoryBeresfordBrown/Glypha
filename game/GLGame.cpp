@@ -298,6 +298,7 @@ void GL::Game::update()
     }
     handleHelp();
     handleHighScores();
+    soundWall();
     handleLightning();
     evenFrame = !evenFrame;
 }
@@ -456,6 +457,8 @@ void GL::Game::newGame()
     pausing = false;
     numOwls = 4;
     closeWall();
+    wallHeard = 0.0f;
+    sounds.hold(kWallSound, 0.0f);  // at once: the one held voice is the skid's from here
     aboutVisible = false;
     
     initHandLocation();
@@ -2709,6 +2712,24 @@ void GL::Game::resetWall()
     wallSrc.set(0, 0, 231, 199);
     wallSrc.offsetBy(204, 171);
     wallDest = wallSrc;
+}
+
+// The wall is a slab of stone sliding down over stone. Its grinding is held
+// while it opens and dies away in a few steps when it stops or is shut.
+void GL::Game::soundWall()
+{
+    const bool was = wallHeard > 0.0f;
+    if (wallState == kWallOpening) {
+        wallHeard = std::min(1.0f, wallHeard + 0.5f);
+    } else {
+        wallHeard *= 0.6f;
+        if (wallHeard < 0.02f) {
+            wallHeard = 0.0f;
+        }
+    }
+    if (was || wallHeard > 0.0f) {
+        sounds.hold(kWallSound, wallHeard);
+    }
 }
 
 void GL::Game::closeWall()
