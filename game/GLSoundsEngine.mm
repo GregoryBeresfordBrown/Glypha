@@ -1,7 +1,8 @@
 // The game's sounds on Apple platforms, through one AVAudioEngine.
 //
 // Each sound is decoded once into memory. A sound that starts takes a free
-// voice, so any of them can overlap, themselves included. The mix then gets a
+// voice, so any of them can overlap, themselves included. One more voice is
+// for a sound that is held: it loops until it is let go. The mix then gets a
 // little echo (the game is set in a stone temple) and passes a limiter, so a
 // pile-up of loud sounds is turned down instead of clipped.
 
@@ -92,6 +93,7 @@ class Engine {
 public:
     void load(int which, const unsigned char *bytes, unsigned length);
     void play(int which, float volume);
+    void hold(int which, float volume);
 
 private:
     void build(AVAudioFormat *format);
@@ -103,6 +105,8 @@ private:
     AVAudioPCMBuffer *sounds_[kMaxSounds];
     AVAudioPlayerNode *voices_[kVoices];
     NSTimeInterval busyUntil_[kVoices];     // when each voice's sound ends
+    AVAudioPlayerNode *held_;               // the voice of the sound that is held
+    int heldSound_;                         // which sound that is, or -1
 };
 
 // voices -> mix -> echo -> limiter -> the engine's own mixer -> the speakers
@@ -128,6 +132,10 @@ void Engine::build(AVAudioFormat *format)
         [engine_ attachNode:voices_[i]];
         [engine_ connect:voices_[i] to:mix format:format];
     }
+    held_ = [[AVAudioPlayerNode alloc] init];
+    heldSound_ = -1;
+    [engine_ attachNode:held_];
+    [engine_ connect:held_ to:mix format:format];
     [engine_ connect:mix to:echo format:stereo];
     [engine_ connect:echo to:limiter format:stereo];
     [engine_ connect:limiter to:engine_.mainMixerNode format:stereo];
@@ -191,6 +199,33 @@ void Engine::play(int which, float volume)
     busyUntil_[pick] = NSProcessInfo.processInfo.systemUptime + sound.frameLength / sound.format.sampleRate;
 }
 
+void Engine::hold(int which, float volume)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    AVAudioPCMBuffer *sound = (which >= 0 && which < kMaxSounds) ? sounds_[which] : nil;
+    if (sound == nil) {
+        return;
+    }
+    if (volume <= 0.0f) {
+        if (heldSound_ == which) {
+            [held_ stop];
+            heldSound_ = -1;
+        }
+        return;
+    }
+    if (!running()) {
+        return;
+    }
+    held_.volume = volume;
+    // Also after the system stopped the engine, and the voice with it.
+    if (heldSound_ != which || !held_.isPlaying) {
+        [held_ stop];
+        [held_ scheduleBuffer:sound atTime:nil options:AVAudioPlayerNodeBufferLoops completionHandler:nil];
+        [held_ play];
+        heldSound_ = which;
+    }
+}
+
 }
 
 void GL::Sounds::initContext()
@@ -206,4 +241,9 @@ void GL::Sounds::load(int which, const unsigned char *buf, unsigned bufLen)
 void GL::Sounds::play(int which, float volume)
 {
     static_cast<Engine *>(context)->play(which, volume);
+}
+
+void GL::Sounds::hold(int which, float volume)
+{
+    static_cast<Engine *>(context)->hold(which, volume);
 }

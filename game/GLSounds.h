@@ -67,6 +67,10 @@ public:
     void load(int which, const unsigned char *buf, unsigned bufLen);
     // volume runs from 0 to 1. A front end that cannot set it plays at full.
     void play(int which, float volume = 1.0f);
+    // Keeps a sound going for as long as the game asks: it plays round and
+    // round at this volume until it is held at 0. One sound at a time. Only
+    // the AVAudioEngine front end does it; with the others it stays silent.
+    void hold(int which, float volume);
     
 private:
     void *context;
