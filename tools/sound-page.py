@@ -22,12 +22,14 @@ OUT = os.path.join(sys.argv[1], "")
 os.makedirs(OUT + "old", exist_ok=True)
 os.makedirs(OUT + "new", exist_ok=True)
 
-ROWS = [("flap", "Your flap"), ("flap2", "Enemy flap"), ("walk", "Step"), ("screech", "Skid"),
+ROWS = [("flap", "Your flap"), ("flap2", "Enemy flap"), ("walk", "Step"), ("skid", "Skid"), ("screech", "Lances clash"),
         ("grate", "You hit stone"), ("scrape2", "Egg bounce"), ("bird", "Bird cry"), ("bonus", "Egg caught"),
         ("boom2", "Kill"), ("boom1", "Bones land"), ("spawn", "Enemy appears"), ("splash", "Lava"),
-        ("lightning", "Lightning"), ("music", "Game over")]
+        ("lightning", "Lightning"), ("wall", "Wall opens"), ("music", "Game over")]
+OLD = [name for name, _ in ROWS if os.path.exists(REPO + "original/" + name + ".wav")]  # skid and wall are new
 for name, _ in ROWS:
     shutil.copyfile(REPO + name + ".wav", OUT + "new/" + name + ".wav")
+for name in OLD:
     with wave.open(REPO + "original/" + name + ".wav") as w:  # 8-bit, written out as 16-bit for every browser
         x = np.frombuffer(w.readframes(w.getnframes()), np.uint8).astype(np.int32)
         with wave.open(OUT + "old/" + name + ".wav", "wb") as o:
@@ -36,8 +38,9 @@ for name, _ in ROWS:
             o.setframerate(w.getframerate())
             o.writeframes(((x - 128) * 256).astype("<i2").tobytes())
 rows = "\n".join(
-    f'    <li><span>{label}</span><button type="button" data-sound="old/{name}.wav">1995</button>'
-    f'<button type="button" class="new" data-sound="new/{name}.wav">New</button></li>' for name, label in ROWS)
+    f'    <li><span>{label}</span>'
+    + (f'<button type="button" data-sound="old/{name}.wav">1995</button>' if name in OLD else '')
+    + f'<button type="button" class="new" data-sound="new/{name}.wav">New</button></li>' for name, label in ROWS)
 stamp = datetime.datetime.now().strftime("%-d %b %H:%M")
 page = f"""<!DOCTYPE html>
 <html lang="en">
