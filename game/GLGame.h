@@ -265,7 +265,7 @@ private:
     Rect enemyInitRects[5];
     Rect eggSrcRect;
     bool doEnemyFlapSound;
-	bool doEnemyScrapeSound;
+    float eggKnock;  // how hard an egg hit stone in this step: 0 not at all, 1 hard
     Image enemyFly;
     Image enemyWalk;
     Image egg;
@@ -280,6 +280,7 @@ private:
     int assignNewAltitude();
     void checkEnemyPlatformHit(int h);
     void checkEnemyRoofCollision(int i);
+    void eggHitStone(int i, int speed);
     void handleIdleEnemies(int i);
     void handleFlyingEnemies(int i);
     void handleWalkingEnemy(int i);

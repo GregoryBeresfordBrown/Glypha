@@ -2,7 +2,9 @@
 #include "GLImage.h"
 #include "GLResources.h"
 #include "GLUtils.h"
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #define kIdle						-1	// enemy & player mode
@@ -33,6 +35,7 @@
 
 #define kInitNumLives				5
 #define kDontFlapVel				8
+#define kLoudEggSpeed				128	// an egg this fast knocks on stone at full loudness
 
 #define kLightningDelay (1.0 / 25.0)
 
@@ -1545,7 +1548,7 @@ void GL::Game::handleCountDownTimer()
 void GL::Game::moveEnemies()
 {
     doEnemyFlapSound = false;
-    doEnemyScrapeSound = false;
+    eggKnock = 0.0f;
 
     for (int i = 0; i < numEnemies; i++) {
         switch (theEnemies[i].mode) {
@@ -1582,8 +1585,8 @@ void GL::Game::moveEnemies()
     if (doEnemyFlapSound) {
         sounds.play(kFlap2Sound);
     }
-    if (doEnemyScrapeSound) {
-        sounds.play(kScrape2Sound);
+    if (eggKnock > 0.0f) {
+        sounds.play(kScrape2Sound, eggKnock);
     }
     if ((deadEnemies >= numEnemiesThisLevel) && (countDownTimer == 0)) {
         countDownTimer = 30;
@@ -1858,6 +1861,16 @@ int GL::Game::assignNewAltitude(void)
 	return (altitude);
 }
 
+// An egg knocks on stone, softer the slower it hits. An enemy that is still
+// flying touches stone without a sound: that sound told the player nothing.
+void GL::Game::eggHitStone(int i, int speed)
+{
+    if (theEnemies[i].mode == kFalling) {
+        const float knock = static_cast<float>(std::abs(speed)) / kLoudEggSpeed;
+        eggKnock = std::max(eggKnock, std::min(1.0f, knock));
+    }
+}
+
 void GL::Game::checkEnemyPlatformHit(int h)
 {
 	GL::Rect hRect, vRect;
@@ -1874,6 +1887,7 @@ void GL::Game::checkEnemyPlatformHit(int h)
 			
 			if (hRect.sect(platformRects[i]))
 			{
+				const int hitSpeed = theEnemies[h].hVel;
 				if (theEnemies[h].h > theEnemies[h].wasH)	// moving to right
 				{
 					offset = theEnemies[h].dest.right - platformRects[i].left;
@@ -1898,7 +1912,7 @@ void GL::Game::checkEnemyPlatformHit(int h)
 					else
 						theEnemies[h].hVel = theEnemies[h].hVel >> 1;
 				}
-				doEnemyScrapeSound = true;
+				eggHitStone(h, hitSpeed);
 				theEnemies[h].facingRight = !theEnemies[h].facingRight;
 			}
 			else
@@ -1930,7 +1944,7 @@ void GL::Game::checkEnemyPlatformHit(int h)
 						theEnemies[h].v = theEnemies[h].dest.top << 4;
 						theEnemies[h].wasV = theEnemies[h].v;
 						if (theEnemies[h].vVel > kDontFlapVel) {
-							doEnemyScrapeSound = true;
+							eggHitStone(h, theEnemies[h].vVel);
                         }
 						if (theEnemies[h].vVel > 0) {
 							theEnemies[h].vVel = -(theEnemies[h].vVel >> 1);
@@ -1965,7 +1979,7 @@ void GL::Game::checkEnemyPlatformHit(int h)
 						theEnemies[h].dest.bottom -= offset;
 						theEnemies[h].v = theEnemies[h].dest.top << 4;
 						theEnemies[h].wasV = theEnemies[h].v;
-						doEnemyScrapeSound = true;
+						eggHitStone(h, theEnemies[h].vVel);
 						if (theEnemies[h].vVel < 0)
 							theEnemies[h].vVel = -(theEnemies[h].vVel >> 2);
 						else
@@ -1994,7 +2008,7 @@ void GL::Game::checkEnemyRoofCollision(int i)
 		theEnemies[i].dest.top += offset;
 		theEnemies[i].dest.bottom += offset;
 		theEnemies[i].v = theEnemies[i].dest.top << 4;
-		doEnemyScrapeSound = true;
+		eggHitStone(i, theEnemies[i].vVel);
 		theEnemies[i].vVel = -(theEnemies[i].vVel >> 2);
 	}
 	else if (theEnemies[i].dest.top > kLavaHeight)
