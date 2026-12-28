@@ -63,12 +63,16 @@ bool dataToWave(const uint8_t *data, unsigned dataLen, GL::WaveData &output)
             numChannels = read16LittleEndian(commData + 2);
             sampleRate = read32LittleEndian(commData + 4);
             sampleSize = read16LittleEndian(commData + 14);
-            if (format != 1 || numChannels != 1 || sampleSize != 8) {
-                // This code only supports 8-bit mono.
+            if (format != 1 || numChannels != 1 || (sampleSize != 8 && sampleSize != 16)) {
+                // This code only supports 8-bit and 16-bit mono.
                 return false;
             }
         } else if (std::memcmp(chunkHeader, chunkData, 4) == 0) {
-            numSampleFrames = chunkLen;
+            if (sampleSize == 0) {
+                // The format chunk has to come first.
+                return false;
+            }
+            numSampleFrames = chunkLen / (sampleSize / 8);
             sampleDataLen = (sampleSize / 8) * numSampleFrames * numChannels;
             sampleData = new char[chunkLen];
             if (reader.read((uint8_t*)sampleData, chunkLen) != chunkLen) {
@@ -88,7 +92,9 @@ bool dataToWave(const uint8_t *data, unsigned dataLen, GL::WaveData &output)
     output.format.setChannelCount(numChannels);
     output.format.setSampleSize(sampleSize);
     output.format.setSampleRate(sampleRate);
-    output.format.setSampleType(QAudioFormat::UnSignedInt);
+    // WAVE files hold 8-bit samples unsigned and 16-bit ones signed.
+    output.format.setSampleType(sampleSize == 8 ? QAudioFormat::UnSignedInt : QAudioFormat::SignedInt);
+    output.format.setByteOrder(QAudioFormat::LittleEndian);
 
     if (!output.format.isValid()) {
         qWarning() << "Audio format is invalid.";
