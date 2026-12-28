@@ -460,8 +460,8 @@ def music():
 # enemies' scrape on stone; it is now the knock of a falling egg, which the
 # game plays softer the slower the egg hits.
 SOUNDS = {
-    "flap": (lambda: flap(105, 1.0), 0.53),
-    "flap2": (lambda: flap(106, 0.84), 0.27),
+    "flap": (lambda: flap(105, 1.0), 0.36),
+    "flap2": (lambda: flap(106, 0.84), 0.17),
     "grate": (lambda: stone(3, 1.0, 0.3), 0.7),
     "scrape2": (egg, 0.45),
     "walk": (walk, 0.55),
