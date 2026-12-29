@@ -230,25 +230,29 @@ def walk():
     return unit(tap) + 0.35 * unit(click) + 0.3 * thud
 
 
-def screech():
-    """Claws skidding: grit that catches and slips about 190 times a second."""
-    time = clock(0.085)
+def clash():
+    """Two lances meeting level: metal on metal, a hard bright knock that
+    rings for a moment.
+
+    The one sound here that is meant to ring. Two steel shafts, close in
+    pitch but not the same, and the crack of the hit itself.
+    """
+    time = clock(0.45)
     noise = Noise(12)
-    count = len(time)
-    grit = (unit(band(noise.white(count), 900.0, 1500.0))
-            + 0.6 * unit(band(noise.white(count), 3200.0, 4200.0))
-            + 0.25 * unit(highpass(noise.white(count), 6000.0)))
-    catches = np.cumsum(190.0 * (1.0 + 0.15 * noise.wobble(count, 60.0, -1.0, 1.0))) / RATE
-    slip = 0.25 + 0.75 * np.exp(-4.0 * (catches % 1.0))
-    return grit * slip * through(time, [(0.0, 0.0), (0.003, 1.0), (0.05, 0.8), (0.085, 0.0)])
+    one = struck(time, [
+        (1240.0, 0.07, 0.5), (1870.0, 0.09, 1.0), (2930.0, 0.11, 0.8), (4410.0, 0.07, 0.6),
+        (6150.0, 0.05, 0.45), (8270.0, 0.035, 0.3), (10900.0, 0.02, 0.2)])
+    two = struck(time, [(2240.0, 0.07, 0.8), (3510.0, 0.08, 0.7), (5280.0, 0.05, 0.5), (7390.0, 0.035, 0.35)])
+    crack = band(noise.white(len(time)), 2500.0, 12000.0) * fading(time, 0.004, 0.0003)
+    return (unit(one + two) + 0.5 * unit(crack)) * np.minimum(time / 0.0005, 1.0)
 
 
 def skid():
     """Claws dragged over stone, as a loop: the game keeps it going while the
     bird skids and turns it down as the bird slows.
 
-    The screech's grit, catching and slipping about 190 times a second. Two
-    seconds of it, so that the ear finds no pattern in the repeat.
+    Grit that catches and slips about 190 times a second. Two seconds of
+    it, so that the ear finds no pattern in the repeat.
     """
     length, seam = 2.0, 0.1
     time = clock(length + seam)
@@ -503,14 +507,15 @@ def music():
 # Each sound, and how loud its loudest moment is (1 is full scale). The
 # enemies' flap is quieter than the player's, as it was. scrape2 was the
 # enemies' scrape on stone; it is now the knock of a falling egg, which the
-# game plays softer the slower the egg hits.
+# game plays softer the slower the egg hits. screech was the short sound of a
+# skid, which is the skid loop now; it is the clash of two lances.
 SOUNDS = {
     "flap": (lambda: flap(105, 1.0), 0.36),
     "flap2": (lambda: flap(106, 0.84), 0.17),
     "grate": (lambda: stone(3, 1.0, 0.3), 0.7),
     "scrape2": (egg, 0.45),
     "walk": (walk, 0.55),
-    "screech": (screech, 0.38),
+    "screech": (clash, 0.5),
     "skid": (skid, 0.3),
     "wall": (wall, 0.45),
     "bird": (bird, 0.9),

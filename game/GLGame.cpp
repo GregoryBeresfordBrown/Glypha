@@ -2514,7 +2514,7 @@ void GL::Game::resolveEnemyPlayerHit(int i)
 				theEnemies[i].facingRight = true;
 			else
 				theEnemies[i].facingRight = false;
-            sounds.play(kScreechSound);
+            sounds.play(kScreechSound);	// the lances meet level: metal on metal
 		}
 		
 		wasVel = thePlayer.hVel;
